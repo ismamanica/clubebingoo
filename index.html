@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clube do Isma — Bingo</title>
+<style>
+  body {margin:0;font-family:Arial, sans-serif;background:#0b0c10;color:#fff;display:flex;flex-direction:column;align-items:center}
+  h1 {margin:10px;color:#f5c15c}
+  .container {display:flex;gap:20px;width:95%;max-width:1200px}
+  .board {display:grid;grid-template-columns:repeat(15,1fr);gap:6px;flex:1}
+  .cell {background:#222;border:1px solid #333;border-radius:50%;height:40px;width:40px;
+         display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.2s}
+  .cell:hover {transform:scale(1.1)}
+  .cell.called {background:#2ecc71;color:#111;font-weight:bold;box-shadow:0 0 10px #2ecc71}
+  .lists {flex:1;display:flex;flex-direction:column;gap:12px}
+  .panel {background:#13141a;border:1px solid #333;border-radius:10px;padding:10px;flex:1;overflow:auto}
+  .panel h2 {font-size:16px;margin:0 0 8px 0;color:#f5c15c}
+  .item {background:#1c1f2a;border:1px solid #333;border-radius:6px;padding:4px;margin:2px 0;font-size:13px}
+  .recent {margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .recent span {background:#444;border-radius:50%;height:40px;width:40px;display:flex;
+                align-items:center;justify-content:center;font-weight:bold;font-size:14px}
+  /* Popup Winners */
+  #winners {position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);
+            display:none;align-items:center;justify-content:center;flex-direction:column;
+            z-index:9999;text-align:center}
+  #winners h1 {font-size:48px;margin-bottom:20px;color:#f5c15c}
+  #winners .pos {font-size:24px;margin:8px 0}
+  #winners .gold {color:#ffd700}
+  #winners .silver {color:#c0c0c0}
+  #winners .bronze {color:#cd7f32}
+  #winners .honor {color:#36d399}
+  @keyframes confetti {0%{transform:translateY(0)}100%{transform:translateY(100vh)}}
+  .confetti {position:fixed;width:8px;height:14px;opacity:.9;border-radius:2px;animation:confetti linear forwards}
+</style>
+</head>
+<body>
+  <h1>🎯 Clube do Isma — Bingo</h1>
+
+  <input type="file" id="file" accept=".csv" style="margin:10px" />
+
+  <div class="container">
+    <div class="board" id="board"></div>
+    <div class="lists">
+      <div class="panel"><h2>Faltando 3</h2><div id="list-three"></div></div>
+      <div class="panel"><h2>Faltando 2</h2><div id="list-two"></div></div>
+      <div class="panel"><h2>Faltando 1</h2><div id="list-one"></div></div>
+    </div>
+  </div>
+  <div class="recent" id="recent"></div>
+
+  <div id="winners">
+    <h1>🏆 VENCEDORES</h1>
+    <div class="pos gold" id="first"></div>
+    <div class="pos silver" id="second"></div>
+    <div class="pos bronze" id="third"></div>
+    <div class="pos honor" id="fourth"></div>
+  </div>
+
+<script>
+let cartelas = [];
+const state={called:new Set(),order:[],prev:{},winners:[]};
+
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);
+  const out=[];
+  for(let i=1;i<lines.length;i++){
+    const [id,nome,n1,n2,n3]=lines[i].split(",");
+    if(!id||!nome) continue;
+    out.push({id,nome,nums:[+n1,+n2,+n3]});
+  }
+  return out;
+}
+
+const board=document.getElementById("board");
+for(let i=1;i<=75;i++){
+  const d=document.createElement("div");
+  d.className="cell"; d.textContent=i;
+  d.onclick=()=>toggle(i,d);
+  board.appendChild(d);
+}
+
+function toggle(n,cell){
+  if(state.called.has(n)){state.called.delete(n);cell.classList.remove("called");}
+  else{state.called.add(n);cell.classList.add("called");state.order.push(n);}
+  update();
+}
+
+function update(){
+  const one=[],two=[],three=[];
+  for(const c of cartelas){
+    const miss=c.nums.filter(n=>!state.called.has(n));
+    if(miss.length===3) three.push(c);
+    if(miss.length===2) two.push(c);
+    if(miss.length===1) one.push(c);
+    if(miss.length===0 && !state.winners.includes(c.id)){
+      state.winners.push(c.id);
+      showWinners();
+    }
+    state.prev[c.id]=miss.length;
+  }
+  renderList("list-one",one);
+  renderList("list-two",two);
+  renderList("list-three",three);
+  renderRecent();
+}
+
+function renderList(id,list){
+  const host=document.getElementById(id);
+  host.innerHTML="";
+  list.forEach(c=>{
+    const div=document.createElement("div");
+    div.className="item";
+    div.textContent=`#${c.id} — ${c.nome} [${c.nums.join(" ")}]`;
+    host.appendChild(div);
+  });
+}
+
+function renderRecent(){
+  const host=document.getElementById("recent");
+  host.innerHTML="";
+  state.order.slice(-10).reverse().forEach(n=>{
+    const span=document.createElement("span");
+    span.textContent=n;
+    host.appendChild(span);
+  });
+}
+
+function showWinners(){
+  if(state.winners.length>4) return;
+  document.getElementById("winners").style.display="flex";
+  const slots=["first","second","third","fourth"];
+  state.winners.forEach((id,i)=>{
+    const c=cartelas.find(x=>x.id==id);
+    if(c) document.getElementById(slots[i]).textContent=`${i+1}º — #${c.id} ${c.nome}`;
+  });
+  for(let i=0;i<80;i++) launchConfetti();
+  setTimeout(()=>{document.getElementById("winners").style.display="none";},6000);
+}
+
+function launchConfetti(){
+  const c=document.createElement("div");
+  c.className="confetti";
+  c.style.left=(Math.random()*100)+"vw";
+  c.style.background=`hsl(${Math.random()*360},100%,50%)`;
+  c.style.animationDuration=(2+Math.random()*3)+"s";
+  document.body.appendChild(c);
+  setTimeout(()=>c.remove(),5000);
+}
+
+document.getElementById("file").addEventListener("change", e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    cartelas=parseCSV(ev.target.result);
+    alert("Cartelas carregadas: "+cartelas.length);
+  };
+  reader.readAsText(f);
+});
+</script>
+</body>
+</html>
